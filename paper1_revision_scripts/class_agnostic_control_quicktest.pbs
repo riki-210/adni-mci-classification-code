@@ -1,0 +1,41 @@
+#!/bin/bash
+#PBS -N adni_class_agnostic_quicktest
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o adni_class_agnostic_quicktest.pbsout
+
+# ---------------------------------------------------------------------------
+# SMOKE TEST for 05_class_agnostic_augmentation_control.py. 1 epoch, 2 folds,
+# 1 seed, all 3 arms -- confirms the pipeline runs end-to-end on a real GPU
+# before committing the full walltime in class_agnostic_control_full.pbs.
+#
+# Submit with: qsub class_agnostic_control_quicktest.pbs
+# Live progress: tail -f adni_class_agnostic_quicktest_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_class_agnostic_quicktest_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 05_class_agnostic_augmentation_control.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --quick
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

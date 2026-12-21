@@ -1,0 +1,43 @@
+#!/bin/bash
+#PBS -N adni_fusion_quicktest
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=00:30:00
+#PBS -j oe
+#PBS -o adni_fusion_quicktest.pbsout
+
+# ---------------------------------------------------------------------------
+# SMOKE TEST for the hybrid fusion model (run_fusion.py) — 1 epoch, 2 folds.
+# Run this FIRST to confirm the fusion pipeline (clinical/image merge, joint
+# model, checkpointing, multi-view eval) works end-to-end before committing a
+# full 24h run. Does NOT touch run_baseline.py or any of its results/checkpoints
+# — writes only to results/run_fusion/ and checkpoints/run_fusion/.
+#
+# Submit with: qsub run_fusion_quicktest.pbs
+# Watch with:  tail -f adni_fusion_quicktest_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_fusion_quicktest_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_fusion.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --quick
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

@@ -1,0 +1,34 @@
+#!/bin/bash
+#PBS -N adni_paper1_nobias
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_paper1_nobias.pbsout
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_paper1_nobias_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_baseline.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --disable-minority-aug --class-weight-cap-ratio 1.5 \
+    --skip-clinical --skip-qc-diagnostics \
+    --run-tag nobias
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

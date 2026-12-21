@@ -1,0 +1,46 @@
+#!/bin/bash
+#PBS -N adni_extract_embeddings
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o adni_extract_embeddings.pbsout
+
+# ---------------------------------------------------------------------------
+# Extract 512-dim ResNet34 embeddings for feature-level MRI+clinical fusion.
+# Only 1 model x 5 folds x 30 epochs (same size as one architecture from your
+# main run_baseline.py comparison) -- much smaller than the seed-variance or
+# class-agnostic-control jobs, so 8h walltime should be comfortable.
+#
+# Checkpointed/resumable exactly like your other scripts.
+#
+# Submit with: qsub extract_embeddings_full.pbs
+# Live progress: tail -f adni_extract_embeddings_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_extract_embeddings_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 07_extract_mri_embeddings.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --models ResNet34 \
+    --epochs 30 --folds 5 --seed 42 \
+    --out mri_embeddings_resnet34.csv
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

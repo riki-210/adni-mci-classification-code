@@ -1,0 +1,43 @@
+#!/bin/bash
+#PBS -N adni_extract_embeddings_quicktest
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o adni_extract_embeddings_quicktest.pbsout
+
+# ---------------------------------------------------------------------------
+# SMOKE TEST for 07_extract_mri_embeddings.py. 1 epoch, 2 folds -- confirms
+# the embedding-extraction path (head-swap, feature save, CSV write) runs
+# end-to-end before committing the full walltime.
+#
+# Submit with: qsub extract_embeddings_quicktest.pbs
+# Live progress: tail -f adni_extract_embeddings_quicktest_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_extract_embeddings_quicktest_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 07_extract_mri_embeddings.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --models ResNet34 \
+    --out mri_embeddings_resnet34_quicktest.csv \
+    --quick
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

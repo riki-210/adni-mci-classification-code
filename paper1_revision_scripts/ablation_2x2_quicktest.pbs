@@ -1,0 +1,41 @@
+#!/bin/bash
+#PBS -N adni_ablation_quicktest
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o adni_ablation_quicktest.pbsout
+
+# ---------------------------------------------------------------------------
+# SMOKE TEST for the 2x2(x3) augmentation/weighting ablation (peer-review
+# revision). 1 epoch, 2 folds, 1 seed, all 6 configs -- confirms the pipeline
+# runs end-to-end on a real GPU before committing the full walltime below.
+#
+# Submit with: qsub ablation_2x2_quicktest.pbs
+# Live progress: tail -f adni_ablation_quicktest_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_ablation_quicktest_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 02_ablation_2x2_augmentation_weighting.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --quick
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

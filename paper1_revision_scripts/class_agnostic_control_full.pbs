@@ -1,0 +1,49 @@
+#!/bin/bash
+#PBS -N adni_class_agnostic_control
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_class_agnostic_control.pbsout
+
+# ---------------------------------------------------------------------------
+# Class-agnostic augmentation control (manuscript's remaining TO-RUN box,
+# Section 3.3 -- "mechanism control, decisive for contribution ii").
+# 3 augmentation arms (none / class-conditional / class-agnostic) x 10 seeds
+# x 5 folds = 150 ResNet34 trainings at 30 epochs each -- about 1.7x the size
+# of the completed ablation_2x2 job, so budget more than one 24h allocation.
+#
+# Checkpointed/resumable exactly like your other scripts: if this job runs
+# out of walltime, just `qsub class_agnostic_control_full.pbs` again --
+# already-completed (arm, seed, fold) cells are skipped and any in-progress
+# cell resumes from its last saved epoch. Repeat until it prints
+# "All class-agnostic-control cells complete."
+#
+# Submit with: qsub class_agnostic_control_full.pbs
+# Live progress: tail -f adni_class_agnostic_control_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_class_agnostic_control_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 05_class_agnostic_augmentation_control.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --epochs 30 --folds 5 --seeds 42 43 44 45 46 47 48 49 50 51
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

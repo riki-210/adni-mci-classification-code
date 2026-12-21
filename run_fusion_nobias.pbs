@@ -1,0 +1,45 @@
+#!/bin/bash
+#PBS -N adni_fusion_nobias
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_fusion_nobias.pbsout
+
+# Checkpoint-selection-bias-free retrain of the fusion model, matching the
+# same fix already applied to run_baseline.py. Writes to a separate
+# results/run_fusion_nobias/ folder so the original (biased) fusion run in
+# results/run_fusion/ is left untouched for comparison.
+#
+# Defaults already match the original fusion run's configuration
+# (class-weight-cap-ratio=1.5, minority augmentation disabled unless
+# --enable-minority-aug is passed), so no extra flags are needed beyond
+# --run-tag.
+#
+# Submit with: qsub run_fusion_nobias.pbs
+# Watch with:  tail -f adni_fusion_nobias_live.log
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_fusion_nobias_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_fusion.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --run-tag fusion_nobias
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

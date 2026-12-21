@@ -1,0 +1,48 @@
+#!/bin/bash
+#PBS -N adni_seed_variance
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_seed_variance.pbsout
+
+# ---------------------------------------------------------------------------
+# Seed variance for the main architecture comparison (manuscript's other
+# remaining TO-RUN box, Section 3.5). 4 architectures x 5 seeds x 5 folds =
+# 100 trainings at 30 epochs each -- similar size to the completed
+# ablation_2x2 job.
+#
+# Checkpointed/resumable exactly like your other scripts: if this job runs
+# out of walltime, just `qsub seed_variance_full.pbs` again -- already
+# -completed (model, seed, fold) cells are skipped. Repeat until it prints
+# "All seed-variance cells complete."
+#
+# Submit with: qsub seed_variance_full.pbs
+# Live progress: tail -f adni_seed_variance_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_seed_variance_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 06_seed_variance_architectures.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --epochs 30 --folds 5 --seeds 42 43 44 45 46 \
+    --models CNN ResNet18 ResNet34 VGG16
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

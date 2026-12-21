@@ -1,0 +1,66 @@
+#!/bin/bash
+#PBS -N adni_paper1_improved
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_paper1_improved.pbsout
+
+# ---------------------------------------------------------------------------
+# "Improved" Paper 1 run, following the augmentation ablation finding: removing
+# the EMCI/LMCI-targeted augmentation nearly doubled ResNet34's macro-F1 and
+# eliminated class collapse. This run applies that fix to ALL FOUR architectures
+# (CNN, ResNet18, ResNet34, VGG16), plus caps the class-weight ratio at 1.5x so
+# no single class can dominate the loss as heavily as pure inverse-frequency
+# weighting allowed.
+#
+# --run-tag improved writes every output to a separate
+#   results/run_improved/  (+ figures/, + its own checkpoints/run_improved/)
+# folder, so this can NEVER collide with or overwrite the original baseline
+# results — both are preserved for direct before/after comparison in the paper.
+#
+# --skip-clinical: clinical branch is untouched by these changes, no need to
+# rerun it (already have those results from the original baseline run).
+# --no-ablation: the augmentation ablation already answered this question;
+# running "ResNet34 without augmentation" again here would just duplicate the
+# very experiment we're now applying everywhere.
+#
+# Submit with: qsub run_baseline_improved.pbs
+# Watch with:  tail -f adni_paper1_improved_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_paper1_improved_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+# Manually checked via `nvidia-smi --query-gpu=index,memory.free` on a GPU node
+# right before this submission — GPU 5 had the most free memory (~3.4 GiB) of
+# all 8. Hardcoding it here skips the script's own auto-select (which only
+# reduces to a no-op if this is already set) so we don't re-roll the dice on
+# a fresh, possibly-worse snapshot at job start.
+export CUDA_VISIBLE_DEVICES=5
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_baseline.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --skip-clinical \
+    --no-ablation \
+    --disable-minority-aug \
+    --class-weight-cap-ratio 1.5 \
+    --run-tag improved
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

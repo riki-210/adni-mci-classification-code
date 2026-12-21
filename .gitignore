@@ -1,0 +1,18 @@
+# data, results, weights and logs never go in this repository
+*.csv
+*.npy
+*.npz
+*.nii
+*.nii.gz
+*.pt
+*.pth
+*.pkl
+*.zip
+*.log
+*.pbsout
+*.o[0-9]*
+*.e[0-9]*
+__pycache__/
+*.pyc
+results/
+data/

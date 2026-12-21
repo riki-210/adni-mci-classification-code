@@ -1,0 +1,13 @@
+#!/bin/bash
+#PBS -N sd_mri
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+# usage: qsub -N sd44 -v SEED=44 seed_stability_mri.pbs      (SEED = 43,44,45,46; 42 already exists as run_nobias_keepw)
+cd $PBS_O_WORKDIR
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate $HOME/miniforge3/envs/adni
+python run_baseline_seed.py --skip-clinical --no-ablation --skip-qc-diagnostics --disable-minority-aug \
+  --class-weight-cap-ratio 1.5 --models ResNet34 --keep-final-weights --only-folds 1 \
+  --train-seed $SEED --run-tag seed$SEED

@@ -1,0 +1,53 @@
+#!/bin/bash
+#PBS -N adni_nested_mri_outer1
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_nested_mri_outer1.pbsout
+
+# ---------------------------------------------------------------------------
+# Nested MRI-branch training for OUTER FOLD 1 only (Tier-1 fully-nested
+# late-fusion stacker). Trains all 4 architectures x 4 inner folds = 16
+# trainings restricted to outer fold 1's training subjects -- about the
+# same wall-clock as one run_baseline.py pass, so all 5 of these jobs can be
+# submitted together and run in parallel if the queue has capacity.
+#
+# Checkpointed/resumable exactly like your other scripts: if this job runs
+# out of walltime, just `qsub nested_mri_branch_fold1.pbs` again --
+# already-completed (Model, InnerFold) cells are skipped. Repeat until it
+# prints "Outer fold 1: all inner cells complete."
+#
+# Output: results/nested_mri_inner_oof_fold1.csv
+#
+# Submit with: qsub nested_mri_branch_fold1.pbs
+# Live progress: tail -f adni_nested_mri_outer1_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes/paper1_revision_scripts
+
+LIVELOG="adni_nested_mri_outer1_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u 09_nested_mri_branch_training.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --outer-folds 1 \
+    --inner-folds 4 --epochs 30 \
+    --models CNN ResNet18 ResNet34 VGG16 \
+    --class-weight-cap-ratio 1.5
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

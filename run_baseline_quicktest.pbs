@@ -1,0 +1,48 @@
+#!/bin/bash
+#PBS -N adni_quicktest
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o adni_quicktest.pbsout
+
+# ---------------------------------------------------------------------------
+# SMOKE TEST — run this FIRST before the full job, to confirm the whole
+# pipeline (data loading, QC scan/cache, model training, checkpointing,
+# evaluation, McNemar, plots) works end-to-end on this cluster before
+# committing a 24h GPU allocation to it.
+#
+# 1 epoch, 2 folds, 2 models (CNN + ResNet18), clinical branch skipped
+# (already have those results) — should finish in a few minutes.
+#
+# Submit with: qsub run_baseline_quicktest.pbs
+#
+# Live progress: tail -f adni_quicktest_live.log  (see note in run_baseline.pbs
+# about why the -o/.pbsout file only fills in after the job ends)
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_quicktest_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_baseline.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --quick \
+    --skip-clinical
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

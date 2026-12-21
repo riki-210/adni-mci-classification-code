@@ -1,0 +1,55 @@
+#!/bin/bash
+#PBS -N adni_fusion
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_fusion.pbsout
+
+# ---------------------------------------------------------------------------
+# Hybrid fusion model: ResNet34 image encoder (percentile-triplet slices,
+# multi-view TTA) + ADNI clinical/cognitive features (Age, Sex, Education,
+# MMSE, ADAS11, ADAS13, CDRSB, FAQTOTAL, APOE4), joint MLP head, trained
+# end-to-end. Same 5-fold subject-level split (RANDOM_STATE=42) as the MRI
+# and clinical branches, so results are directly comparable.
+#
+# This is a SEPARATE script/job from run_baseline.py — writes only to
+# results/run_fusion/ and checkpoints/run_fusion/, never touches the
+# baseline or "improved" run's files.
+#
+# Run the quicktest job first (run_fusion_quicktest.pbs) to sanity-check
+# the pipeline before committing to this full 24h run.
+#
+# Submit with: qsub run_fusion.pbs
+# Watch with:  tail -f adni_fusion_live.log
+# ---------------------------------------------------------------------------
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_fusion_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+# Pick your least-busy GPU by hand right before submitting (see the cheat-sheet
+# table for the commands), then set it here — same lesson learned from the
+# baseline runs' contention issues. Leave unset to let the script auto-select.
+# export CUDA_VISIBLE_DEVICES=5
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_fusion.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --run-tag fusion
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

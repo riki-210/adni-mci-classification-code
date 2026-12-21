@@ -1,0 +1,77 @@
+#!/bin/bash
+#PBS -N adni_paper1_cnn_matched_loss
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:ngpus=1:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o adni_paper1_cnn_matched_loss.pbsout
+
+# Loss-matched CNN retrain (reviewer-flagged fix): the original run_baseline.py gave
+# the CNN a different loss FAMILY (one-vs-rest weighted BCE) from ResNet18/ResNet34/
+# VGG16 (standard weighted categorical cross-entropy), confounding the "CNN performs
+# worst" architecture comparison with a loss-function difference. This job retrains
+# ONLY the CNN (via --models CNN) under run_baseline_cnn_matched_loss.py, which gives
+# it the identical weighted categorical cross-entropy the other three already use.
+# Nothing about the CNN's architecture/optimizer/LR schedule/data pipeline/eval
+# protocol changes, and ResNet18/ResNet34/VGG16 are not retrained here -- their loss
+# was never wrong, so re-running them would just burn cluster time for identical
+# results.
+#
+# --no-ablation is REQUIRED here: run_baseline.py's B.8 augmentation-ablation section
+# hardcodes a ResNet34 no-augmentation retrain independent of --models, so without
+# --no-ablation this job would silently also train ResNet34 even though --models CNN
+# was given.
+#
+# Writes to results/run_cnn_matched_loss/ (via --run-tag), fully isolated from
+# results/ (the confounded baseline) and results/run_nobias/ -- so nothing here can
+# overwrite existing results. Merge this run's CNN row with the existing
+# ResNet18/ResNet34/VGG16 rows from whichever baseline run you're comparing against
+# (results/ or results/run_nobias/) to build the fair, loss-matched 4-architecture
+# comparison table -- this script's own aggregated CSVs under run_cnn_matched_loss/
+# will contain ONLY the CNN, since only the CNN was run.
+#
+# --disable-minority-aug --class-weight-cap-ratio 1.5 are REQUIRED here (POST-COLLAPSE
+# FIX): the first submission of this job omitted them, so the CNN trained under the
+# SAME broken config (minority-targeted EMCI/LMCI augmentation + uncapped inverse-
+# frequency class weighting) that this project's own earlier ablation study already
+# proved causes complete seed-level class collapse. That -- not gradient instability --
+# is why every fold showed CN recall=1.0 and EMCI/LMCI recall=0.0. These two flags are
+# exactly what run_nobias already uses, and matching them is required for the CNN row
+# to be comparable to the existing ResNet18/ResNet34/VGG16 rows.
+#
+# Submit with: qsub run_baseline_cnn_matched_loss.pbs
+# Watch with:  tail -f adni_paper1_cnn_matched_loss_live.log
+#
+# *** BEFORE RESUBMITTING: delete stale results from the earlier, broken run, or its
+# per-fold "already completed, skipping" logic will silently reuse the collapsed
+# results instead of retraining:
+#   rm -f results/run_cnn_matched_loss/paper1_image_fold_results.csv
+#   rm -rf checkpoints/run_cnn_matched_loss/
+
+set -e
+cd "$PBS_O_WORKDIR" 2>/dev/null || cd ~/adni_project/data/ADNI_Project/codes
+
+LIVELOG="adni_paper1_cnn_matched_loss_live.log"
+
+source ~/miniforge3/etc/profile.d/conda.sh
+conda activate adni
+
+{
+echo "===== JOB INFO ====="
+echo "Job ID: $PBS_JOBID"
+echo "Running on node: $(hostname)"
+echo "Start time: $(date)"
+nvidia-smi --query-gpu=name,memory.total,memory.used --format=csv
+echo "====================="
+
+python3 -u run_baseline_cnn_matched_loss.py \
+    --project-root "$HOME/adni_project/data/ADNI_Project" \
+    --processed-root "$HOME/adni_project/data/processed" \
+    --models CNN \
+    --skip-clinical --skip-qc-diagnostics --no-ablation \
+    --disable-minority-aug --class-weight-cap-ratio 1.5 \
+    --run-tag cnn_matched_loss
+
+echo "===== JOB DONE ====="
+echo "End time: $(date)"
+} > "$LIVELOG" 2>&1

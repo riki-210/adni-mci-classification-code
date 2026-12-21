@@ -1,0 +1,12 @@
+python==3.11.17
+matplotlib==3.11.2
+numpy==2.4.6
+pandas==3.0.6
+# pydicom: not importable in this environment
+# seaborn: not importable in this environment
+# skimage: not importable in this environment
+sklearn==1.9.1
+# statsmodels: not importable in this environment
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126
+# xgboost: not importable in this environment
